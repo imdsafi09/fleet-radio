@@ -1,0 +1,48 @@
+# Settings for fleet-radio. Only `positions` and `share` are required.
+
+# Where the robots are: a folder made by bag2fleet, or any folder with one
+# robot1.tum, robot2.tum, ... each. The positions must share one common frame.
+# In a live simulation use a topic instead, and list the robots:
+#   robots: [robot1, robot2]
+#   positions: {topic: ground_truth}      # /robot1/ground_truth, /robot2/ground_truth
+positions: office_fleet
+
+# What the robots send each other. /robot1/scan reaches robot 2 as
+# /robot2/radio/robot1/scan.
+share:
+  - topic: scan
+    reliable: false       # send once; if it is lost, it is lost
+  - topic: points
+    reliable: true        # resend lost pieces, and wait until there is a link
+    keep_last: 50         # while waiting, hold only the 50 newest (default 10, 0 = all)
+    # expire_s: 30        # or give up on messages older than this
+
+radio:
+  range_m: 40             # with nothing in the way
+  wall_db: 5              # how much each wall weakens the signal
+  bandwidth_mbps: 2.0     # what is really usable, not what the box says
+  latency_ms: 5
+  jitter_ms: 3
+  shared_channel: true    # all robots share this bandwidth, as on one Wi-Fi channel
+
+# Walls: a saved ROS map (walls: office.yaml) or lines [x0, y0, x1, y1] in metres.
+# These are the four solid blocks of the bag2fleet demo building.
+walls:
+  - [4, 4, 18, 4]
+  - [18, 4, 18, 10]
+  - [18, 10, 4, 10]
+  - [4, 10, 4, 4]
+  - [22, 4, 36, 4]
+  - [36, 4, 36, 10]
+  - [36, 10, 22, 10]
+  - [22, 10, 22, 4]
+  - [4, 14, 16, 14]
+  - [16, 14, 16, 20]
+  - [16, 20, 4, 20]
+  - [4, 20, 4, 14]
+  - [22, 14, 36, 14]
+  - [36, 14, 36, 20]
+  - [36, 20, 22, 20]
+  - [22, 20, 22, 14]
+
+seed: 1                   # same seed, same luck

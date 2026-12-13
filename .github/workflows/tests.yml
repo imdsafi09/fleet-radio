@@ -1,0 +1,44 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q test
+
+  ros2:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [humble, jazzy]
+    container: ros:${{ matrix.distro }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/fleet_radio
+      - name: Build
+        run: |
+          apt-get update
+          apt-get install -y python3-numpy python3-yaml \
+            ros-${{ matrix.distro }}-nav-msgs ros-${{ matrix.distro }}-sensor-msgs
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          colcon build
+      - name: Run the relay between two pretend robots
+        run: |
+          source install/setup.bash
+          python3 src/fleet_radio/test/ros/check_live.py
