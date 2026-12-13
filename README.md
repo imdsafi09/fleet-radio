@@ -139,8 +139,13 @@ pip install -e ".[dev]"
 pytest test
 ```
 
-The live node has so far only been tested with a stand-in for ROS 2, not the real thing.
-`test/ros/check_live.py` is the check for that.
+The live node runs in real ROS 2 Humble and Jazzy on every change: two pretend robots start out of
+range and then meet, and their messages must wait, arrive in order and come out unchanged. To run
+that check yourself, build and source your workspace, then:
+
+```bash
+python3 test/ros/check_live.py
+```
 
 ## License
 
