@@ -11,7 +11,7 @@ def run_bag(source, out, exchange, distro="humble", progress=None):
     try:
         from rosbags.highlevel import AnyReader
         from rosbags.highlevel.anyreader import AnyReaderError
-        from rosbags.rosbag2 import StoragePlugin, Writer
+        from rosbags.rosbag2 import ReaderError, StoragePlugin, Writer
         from rosbags.typesys import Stores, get_typestore
     except ImportError:
         raise RadioError("Reading bags needs one more package: pip install rosbags") from None
@@ -27,7 +27,7 @@ def run_bag(source, out, exchange, distro="humble", progress=None):
     try:
         reader = AnyReader([source], default_typestore=store)
         reader.open()
-    except AnyReaderError as error:
+    except (AnyReaderError, ReaderError, OSError) as error:
         raise RadioError(f"Cannot read {source}: {error}") from None
     try:
         have = {c.topic for c in reader.connections}
