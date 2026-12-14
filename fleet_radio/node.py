@@ -4,7 +4,9 @@
 """
 
 import json
+import signal
 import sys
+from collections import deque
 
 import rclpy
 from rclpy.clock import Clock, ClockType
@@ -26,6 +28,8 @@ POSITION_TYPES = {
     "geometry_msgs/msg/PoseStamped": lambda m: m.pose.position,
 }
 
+LONG = 24 * 3600 * 1_000_000_000  # a jump this far ahead means another recording, not a pause
+
 
 class Relay(Node):
     def __init__(self, config):
@@ -35,6 +39,7 @@ class Relay(Node):
         self.listening = {}  # topic -> subscription, or None if it cannot be used
         self.senders = {}    # output topic -> publisher
         self.last = 0
+        self.early = deque(maxlen=1000)  # heard before the clock started
         self.positions = {f"/{r}/{config.position_topic}": r for r in config.robots
                           } if config.position_topic else {}
         self.status = self.create_publisher(String, "/radio/status", 10)
@@ -107,20 +112,32 @@ class Relay(Node):
         self.get_logger().info(f"{sender} shares {topic}")
 
     def heard(self, topic, data):
-        self.exchange.heard(self.time(), topic, bytes(data))
+        self.early.append((topic, bytes(data)))
+        self.time()
 
     def time(self):
-        """The robots' clock. If it jumps back, as when a bag repeats, start afresh."""
+        """The robots' clock, or 0 if nobody has published /clock yet.
+
+        Messages that came before the clock are sent once it starts. If it jumps back, as when
+        a bag repeats, or very far ahead, start afresh.
+        """
         now = self.get_clock().now().nanoseconds
-        if now < self.last - 1_000_000_000:
-            self.get_logger().info("The clock jumped back: starting again")
+        if self.last and not self.last - 1_000_000_000 <= now <= self.last + LONG:
+            self.get_logger().info("The clock jumped: starting again")
             self.exchange.reset()
             self.last = now
+        if now <= 0 and not self.last:
+            return 0
         self.last = max(self.last, now)
+        while self.early:
+            self.exchange.heard(self.last, *self.early.popleft())
         return self.last
 
     def deliver(self):
-        for _, topic, data, _ in self.exchange.due(self.time()):
+        now = self.time()
+        if not now:
+            return
+        for _, topic, data, _ in self.exchange.due(now):
             self.senders[topic].publish(data)
 
     def report(self):
@@ -158,6 +175,7 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # `ros2 run` passes Ctrl+C on a second time
         print_topics(node.exchange.radio.tallies())
         node.destroy_node()
         rclpy.try_shutdown()

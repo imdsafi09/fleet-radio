@@ -143,6 +143,46 @@ def test_unknown_types_are_reported_once(relay):
     assert sum("positions must be" in s for s in relay.said) == 1
 
 
+def test_messages_before_the_clock_starts_are_not_lost(relay):
+    relay.topics = {"/r1/map": ("std_msgs/msg/String", [GOOD])}
+    relay.find_topics()
+    relay.config.positions.set("r1", (0, 0, 0))
+    relay.config.positions.set("r2", (50, 0, 0))  # out of range, so the message has to wait
+    relay.clock = 0
+    relay.subs["/r1/map"].call(b"early")
+    relay.deliver()
+    relay.clock = 1_760_000_000 * 10**9  # /clock arrives, with an ordinary date
+    relay.deliver()
+    assert relay.sent == []
+    relay.config.positions.set("r2", (1, 0, 0))
+    relay.clock += 10**9
+    relay.deliver()
+    assert relay.sent == [("/r2/radio/r1/map", b"early")]
+
+
+def test_a_clock_that_goes_back_to_zero_counts_as_not_started(relay):
+    relay.topics = {"/r1/map": ("std_msgs/msg/String", [GOOD])}
+    relay.find_topics()
+    relay.deliver()
+    relay.clock = 0
+    relay.subs["/r1/map"].call(b"early")
+    relay.deliver()
+    assert relay.sent == [] and len(relay.early) == 1
+
+
+def test_a_clock_that_jumps_far_ahead_starts_afresh(relay):
+    relay.topics = {"/r1/map": ("std_msgs/msg/String", [GOOD])}
+    relay.find_topics()
+    relay.subs["/r1/map"].call(b"old recording")
+    relay.clock = 1_760_000_000 * 10**9
+    relay.config.positions.set("r1", (0, 0, 0))
+    relay.config.positions.set("r2", (1, 0, 0))
+    relay.subs["/r1/map"].call(b"new recording")
+    relay.clock += 10**9
+    relay.deliver()
+    assert relay.sent == [("/r2/radio/r1/map", b"new recording")]
+
+
 def test_a_repeating_bag_starts_afresh(relay):
     relay.topics = {"/r1/map": ("std_msgs/msg/String", [GOOD])}
     relay.find_topics()
